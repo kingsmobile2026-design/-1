@@ -7,13 +7,11 @@ if CoreGui:FindFirstChild("KkutuDueumMaster_UI") then
     CoreGui["KkutuDueumMaster_UI"]:Destroy()
 end
 
---끄투 단어 DB
 local INJEONG_URL = "https://raw.githubusercontent.com/hsheric0210/AutoKkutu/refs/heads/v1.2/Example%20Word%20Data/%ED%95%9C%EA%B5%AD%EC%96%B4%20-%20%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4%20%EB%8D%B0%EC%9D%B4%ED%84%B0%EB%B2%A0%EC%9D%B4%EC%8A%A4%20%EB%8D%A4%ED%94%84/kkutu_ko_injeong_10000.txt"
 local NON_INJEONG_URL = "https://raw.githubusercontent.com/hsheric0210/AutoKkutu/refs/heads/v1.2/Example%20Word%20Data/%ED%95%9C%EA%B5%AD%EC%96%B4%20-%20%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4%20%EB%8D%B0%EC%9D%B4%ED%84%B0%EB%B2%A0%EC%9D%B4%EC%8A%A4%20%EB%8D%A4%ED%94%84/kkutu_ko_non_injeong_10000.txt"
 
 local DICT = {} 
 
---두음법칙
 local DUEUM = {}
 DUEUM["리"] = "이"   DUEUM["니"] = "이"   DUEUM["라"] = "나"
 DUEUM["녀"] = "여"   DUEUM["뇨"] = "요"   DUEUM["뉴"] = "유"
@@ -123,6 +121,9 @@ local SearchInput = createInput("여기에 시작 글자 입력 (예: 임, 리).
 SearchInput.TextSize = 14
 SearchInput.Font = Enum.Font.SourceSansBold
 
+local MinLenInput = createInput("최소 글자 수 제한", UDim2.new(1, -20, 0, 28), UDim2.new(0, 10, 0, 90))
+MinLenInput.Text = "2"
+
 local ScrollView = Instance.new("ScrollingFrame")
 ScrollView.Size = UDim2.new(1, -10, 1, -135)
 ScrollView.Position = UDim2.new(0, 5, 0, 130)
@@ -157,14 +158,13 @@ local function searchAndFilter()
     
     local text = SearchInput.Text
     if text == "" then
-        TitleText.Text = "끄투  검색기"
+        TitleText.Text = "끄투 인정/비인정 통합 검색기"
         return
     end
     
     local firstLetter = string.match(text, "^([%z\1-\127\194-\244][\128-\191]*)")
     local targetKeys = getSearchKeys(firstLetter)
     
-    local missionValue = MissionInput.Text
     local minLenValue = tonumber(MinLenInput.Text) or 2
     local filteredWords = {}
     
@@ -175,9 +175,7 @@ local function searchAndFilter()
                 local wordText = wordData.text
                 local len = utf8.len(wordText) or 0
                 if len >= minLenValue then
-                    if missionValue == "" or string.find(wordText, missionValue) then
-                        table.insert(filteredWords, wordData)
-                    end
+                    table.insert(filteredWords, wordData)
                 end
             end
         end
@@ -214,19 +212,11 @@ local function searchAndFilter()
         btnCorner.CornerRadius = UDim.new(0, 4)
         btnCorner.Parent = Button
         
-        if missionValue ~= "" and string.find(originalWord, missionValue) then
-            Button.BackgroundColor3 = Color3.fromRGB(90, 75, 40)
-        end
-        
         Button.MouseEnter:Connect(function() 
             Button.BackgroundColor3 = Color3.fromRGB(75, 75, 80)
         end)
         Button.MouseLeave:Connect(function() 
-            if missionValue ~= "" and string.find(originalWord, missionValue) then
-                Button.BackgroundColor3 = Color3.fromRGB(90, 75, 40)
-            else
-                Button.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
-            end
+            Button.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
         end)
         
         Button.MouseButton1Click:Connect(function() 
@@ -236,14 +226,12 @@ local function searchAndFilter()
 end
 
 SearchInput:GetPropertyChangedSignal("Text"):Connect(searchAndFilter)
-MissionInput:GetPropertyChangedSignal("Text"):Connect(searchAndFilter)
 MinLenInput:GetPropertyChangedSignal("Text"):Connect(searchAndFilter)
 
 task.spawn(function()
     if initializeDumpDictionary() then
-        TitleText.Text = "끄투  로드 완료!"
+        TitleText.Text = "끄투 2만 단어 로드 완료!"
     else
         TitleText.Text = "사전 데이터 소스 로드 실패."
     end
 end)
-
