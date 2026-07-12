@@ -1,73 +1,45 @@
-local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
-local HS = game:GetService("HttpService")
-local LocalPlayer = Players.LocalPlayer
 
-if CoreGui:FindFirstChild("KkutuDueumMaster_UI") then
-    CoreGui["KkutuDueumMaster_UI"]:Destroy()
+if CoreGui:FindFirstChild("WordExploitUI") then
+    CoreGui.WordExploitUI:Destroy()
 end
 
-local INJEONG_URL = "https://raw.githubusercontent.com/hsheric0210/AutoKkutu/refs/heads/v1.2/Example%20Word%20Data/%ED%95%9C%EA%B5%AD%EC%96%B4%20-%20%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4%20%EB%8D%B0%EC%9D%B4%ED%84%B0%EB%B2%A0%EC%9D%B4%EC%8A%A4%20%EB%8D%A4%ED%94%84/kkutu_ko_injeong_10000.txt"
-local NON_INJEONG_URL = "https://raw.githubusercontent.com/hsheric0210/AutoKkutu/refs/heads/v1.2/Example%20Word%20Data/%ED%95%9C%EA%B5%AD%EC%96%B4%20-%20%EC%98%A4%ED%94%88%EC%86%8C%EC%8A%A4%20%EB%8D%B0%EC%9D%B4%ED%84%B0%EB%B2%A0%EC%9D%B4%EC%8A%A4%20%EB%8D%A4%ED%94%84/kkutu_ko_non_injeong_10000.txt"
+local url = "https://raw.githubusercontent.com/kingsmobile2026-design/-10/main/%EB%81%84%EC%BD%94_%EB%8B%A8%EC%96%B4%EB%AA%A9%EB%A1%9D.txt"
 
-local DICT = {} 
+local wordIndex = {} 
+local totalWordCount = 0
 
-local DUEUM = {}
-DUEUM["리"] = "이"   DUEUM["니"] = "이"   DUEUM["라"] = "나"
-DUEUM["녀"] = "여"   DUEUM["뇨"] = "요"   DUEUM["뉴"] = "유"
-DUEUM["랴"] = "야"   DUEUM["려"] = "여"   DUEUM["례"] = "예"
-DUEUM["료"] = "요"   DUEUM["류"] = "유"   DUEUM["륨"] = "윰"
-DUEUM["룸"] = "움"   DUEUM["령"] = "영"
+local success, result = pcall(function()
+    return game:HttpGet(url)
+end)
 
-local REVERSE_DUEUM = {}
-for origin, converted in pairs(DUEUM) do
-    if not REVERSE_DUEUM[converted] then REVERSE_DUEUM[converted] = {} end
-    table.insert(REVERSE_DUEUM[converted], origin)
-end
-
-local function getSearchKeys(firstLetter)
-    local keys = { firstLetter }
-    if DUEUM[firstLetter] then table.insert(keys, DUEUM[firstLetter]) end
-    if REVERSE_DUEUM[firstLetter] then
-        for _, origin in ipairs(REVERSE_DUEUM[firstLetter]) do
-            table.insert(keys, origin)
-        end
-    end
-    return keys
-end
-
-local function parseAndInsert(rawText, isApproved)
-    if not rawText or #rawText < 5 then return end
-    for word in string.gmatch(rawText, "[^\r\n]+") do
-        word = string.gsub(word, "%s+", "") 
-        if word ~= "" then
-            local firstLetter = string.match(word, "^([%z\1-\127\194-\244][\128-\191]*)")
-            if firstLetter then
-                if not DICT[firstLetter] then DICT[firstLetter] = {} end
-                table.insert(DICT[firstLetter], { text = word, approved = isApproved })
+if success then
+    for word in string.gmatch(result, "[^\r\n]+") do
+        word = word:gsub("%s+", "")
+        if #word > 0 then
+            totalWordCount = totalWordCount + 1
+            local firstChar = string.sub(word, 1, 3) 
+            if not wordIndex[firstChar] then
+                wordIndex[firstChar] = {}
             end
+            table.insert(wordIndex[firstChar], word)
         end
     end
-end
-
-local function initializeDumpDictionary()
-    local success1, res1 = pcall(function() return game:HttpGet(INJEONG_URL) end)
-    local success2, res2 = pcall(function() return game:HttpGet(NON_INJEONG_URL) end)
-    if success1 then parseAndInsert(res1, true) end   
-    if success2 then parseAndInsert(res2, false) end  
-    return success1 or success2
+else
+    warn("단어 목록 로드 실패")
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "KkutuDueumMaster_UI"
-local parentGui = (syn and syn.protect_gui and CoreGui) or CoreGui or LocalPlayer:WaitForChild("PlayerGui")
-ScreenGui.Parent = parentGui
+ScreenGui.Name = "WordExploitUI"
+ScreenGui.Parent = CoreGui
+ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 330, 0, 520)
-MainFrame.Position = UDim2.new(0.02, 0, 0.2, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 38)
+MainFrame.Size = UDim2.new(0, 300, 0, 400)
+MainFrame.Position = UDim2.new(0.1, 0, 0.2, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
@@ -77,161 +49,146 @@ local UICorner = Instance.new("UICorner")
 UICorner.CornerRadius = UDim.new(0, 8)
 UICorner.Parent = MainFrame
 
-local TitleBar = Instance.new("Frame")
-TitleBar.Size = UDim2.new(1, 0, 0, 38)
-TitleBar.BackgroundColor3 = Color3.fromRGB(45, 45, 48)
-TitleBar.BorderSizePixel = 0
-TitleBar.Parent = MainFrame
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 40)
+Title.BackgroundTransparency = 1
+Title.Text = "💥 EXPLOIT LOADED: " .. totalWordCount
+Title.TextColor3 = Color3.fromRGB(0, 255, 120)
+Title.Font = Enum.Font.Code
+Title.TextSize = 13
+Title.Parent = MainFrame
 
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 8)
-TitleCorner.Parent = TitleBar
+local SearchInput = Instance.new("TextBox")
+SearchInput.Size = UDim2.new(0, 260, 0, 35)
+SearchInput.Position = UDim2.new(0, 20, 0, 50)
+SearchInput.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+SearchInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchInput.PlaceholderText = "검색할 첫 글자 입력..."
+SearchInput.Font = Enum.Font.SourceSans
+SearchInput.TextSize = 16
+SearchInput.BorderSizePixel = 0
+SearchInput.Parent = MainFrame
 
-local TitleText = Instance.new("TextLabel")
-TitleText.Size = UDim2.new(1, -10, 1, 0)
-TitleText.Position = UDim2.new(0, 10, 0, 0)
-TitleText.BackgroundTransparency = 1
-TitleText.Text = "끄투 DB 로딩하는 중..."
-TitleText.TextColor3 = Color3.fromRGB(255, 255, 255)
-TitleText.TextSize = 14
-TitleText.Font = Enum.Font.SourceSansBold
-TitleText.TextXAlignment = Enum.TextXAlignment.Left
-TitleText.Parent = TitleBar
+SearchInput.Text = "곯"
 
-local function createInput(placeholder, size, pos)
-    local box = Instance.new("TextBox")
-    box.Size = size
-    box.Position = pos
-    box.BackgroundColor3 = Color3.fromRGB(50, 50, 52)
-    box.BorderSizePixel = 0
-    box.TextColor3 = Color3.fromRGB(255, 255, 255)
-    box.PlaceholderText = placeholder
-    box.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-    box.TextSize = 13
-    box.Font = Enum.Font.SourceSans
-    box.ClearTextOnFocus = false
-    box.Parent = MainFrame
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, 4)
-    corner.Parent = box
-    return box
-end
+local UICorner2 = Instance.new("UICorner")
+UICorner2.CornerRadius = UDim.new(0, 5)
+UICorner2.Parent = SearchInput
 
-local SearchInput = createInput("여기에 시작 글자 입력 (예: 임, 리)...", UDim2.new(1, -20, 0, 35), UDim2.new(0, 10, 0, 48))
-SearchInput.TextSize = 14
-SearchInput.Font = Enum.Font.SourceSansBold
-
-local MinLenInput = createInput("최소 글자 수 제한", UDim2.new(1, -20, 0, 28), UDim2.new(0, 10, 0, 90))
-MinLenInput.Text = "2"
-
-local ScrollView = Instance.new("ScrollingFrame")
-ScrollView.Size = UDim2.new(1, -10, 1, -135)
-ScrollView.Position = UDim2.new(0, 5, 0, 130)
-ScrollView.BackgroundTransparency = 1
-ScrollView.BorderSizePixel = 0
-ScrollView.ScrollBarThickness = 6
-ScrollView.CanvasSize = UDim2.new(0, 0, 0, 0)
-ScrollView.Parent = MainFrame
+local ScrollingFrame = Instance.new("ScrollingFrame")
+ScrollingFrame.Size = UDim2.new(0, 260, 0, 280)
+ScrollingFrame.Position = UDim2.new(0, 20, 0, 100)
+ScrollingFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ScrollingFrame.BorderSizePixel = 0
+ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+ScrollingFrame.ScrollBarThickness = 6
+ScrollingFrame.Parent = MainFrame
 
 local UIListLayout = Instance.new("UIListLayout")
-UIListLayout.Parent = ScrollView
+UIListLayout.Parent = ScrollingFrame
 UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Padding = UDim.new(0, 4)
+UIListLayout.Padding = UDim.new(0, 5)
 
-UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    ScrollView.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
-end)
+local resetThread
+local isUpdating = false
 
-local function copyToClipboard(text)
-    if setclipboard then
-        setclipboard(text)
-        local originalTitle = TitleText.Text
-        TitleText.Text = "복사됨: " .. text
-        task.delay(1, function() TitleText.Text = originalTitle end)
-    end
-end
+local function updateList(filterText)
+    if isUpdating then return end
+    isUpdating = true
 
-local function searchAndFilter()
-    for _, child in ipairs(ScrollView:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-    
-    local text = SearchInput.Text
-    if text == "" then
-        TitleText.Text = "끄투 인정/비인정 통합 검색기"
-        return
-    end
-    
-    local firstLetter = string.match(text, "^([%z\1-\127\194-\244][\128-\191]*)")
-    local targetKeys = getSearchKeys(firstLetter)
-    
-    local minLenValue = tonumber(MinLenInput.Text) or 2
-    local filteredWords = {}
-    
-    for _, key in ipairs(targetKeys) do
-        local bucket = DICT[key]
-        if bucket then
-            for _, wordData in ipairs(bucket) do
-                local wordText = wordData.text
-                local len = utf8.len(wordText) or 0
-                if len >= minLenValue then
-                    table.insert(filteredWords, wordData)
-                end
-            end
+    for _, child in pairs(ScrollingFrame:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
         end
     end
-    
-    if #filteredWords == 0 then
-        TitleText.Text = "검색 결과가 없습니다."
+
+    if filterText == "" then
+        isUpdating = false
+        Title.Text = "💡 첫 글자를 입력하세요."
         return
     end
-    
-    table.sort(filteredWords, function(a, b)
-        return (utf8.len(a.text) or 0) > (utf8.len(b.text) or 0)
+
+    local firstChar = string.sub(filterText, 1, 3)
+    local targetPool = wordIndex[firstChar] or {}
+
+    local basicFiltered = {}
+    local filterLen = string.len(filterText)
+
+    for _, word in pairs(targetPool) do
+        if string.sub(word, 1, filterLen) == filterText then
+            table.insert(basicFiltered, word)
+        end
+    end
+
+    local finalDisplayList = {}
+    local currentFilterMode = ""
+    local lengthConditions = {6, 5, 4}
+
+    for _, targetLength in ipairs(lengthConditions) do
+        local tempFrame = {}
+        for _, word in pairs(basicFiltered) do
+            if utf8.len(word) >= targetLength then
+                table.insert(tempFrame, word)
+            end
+        end
+        if #tempFrame > 0 then
+            finalDisplayList = tempFrame
+            currentFilterMode = targetLength .. "글자 이상"
+            break
+        end
+    end
+
+    if #finalDisplayList == 0 then
+        finalDisplayList = basicFiltered
+        currentFilterMode = "전체 표시"
+    end
+
+    table.sort(finalDisplayList, function(a, b)
+        return utf8.len(a) > utf8.len(b)
     end)
-    
-    TitleText.Text = "결과: " .. #filteredWords .. "개 로드 완료"
-    
-    for i, wordData in ipairs(filteredWords) do
-        local originalWord = wordData.text
-        local displayLength = utf8.len(originalWord) or 0
-        local tag = wordData.approved and "[인정]" or "[비인정]"
+
+    Title.Text = "🔍 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+
+    local count = 0
+    for _, word in pairs(finalDisplayList) do
+        count = count + 1
+        if count > 100 then break end
+
+        local WordButton = Instance.new("TextButton")
+        WordButton.Size = UDim2.new(1, -10, 0, 30)
+        WordButton.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+        WordButton.TextColor3 = Color3.fromRGB(0, 255, 255)
+        WordButton.Font = Enum.Font.SourceSans
+        WordButton.TextSize = 16
+        WordButton.Text = word .. " [" .. utf8.len(word) .. "]" 
+        WordButton.BorderSizePixel = 0
+        WordButton.Parent = ScrollingFrame
         
-        local Button = Instance.new("TextButton")
-        Button.Size = UDim2.new(1, -8, 0, 32)
-        Button.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
-        Button.BorderSizePixel = 0
-        Button.Text = string.format("  %s (%d글자) %s", originalWord, displayLength, tag)
-        Button.TextColor3 = Color3.fromRGB(240, 240, 240)
-        Button.TextSize = 13
-        Button.Font = Enum.Font.SourceSans
-        Button.TextXAlignment = Enum.TextXAlignment.Left
-        Button.Parent = ScrollView
-        
-        local btnCorner = Instance.new("UICorner")
-        btnCorner.CornerRadius = UDim.new(0, 4)
-        btnCorner.Parent = Button
-        
-        Button.MouseEnter:Connect(function() 
-            Button.BackgroundColor3 = Color3.fromRGB(75, 75, 80)
-        end)
-        Button.MouseLeave:Connect(function() 
-            Button.BackgroundColor3 = Color3.fromRGB(50, 50, 55)
-        end)
-        
-        Button.MouseButton1Click:Connect(function() 
-            copyToClipboard(originalWord) 
+        local UICornerBtn = Instance.new("UICorner")
+        UICornerBtn.CornerRadius = UDim.new(0, 4)
+        UICornerBtn.Parent = WordButton
+
+        WordButton.MouseButton1Click:Connect(function()
+            if setclipboard then
+                setclipboard(word)
+                if resetThread then task.cancel(resetThread) end
+                Title.TextColor3 = Color3.fromRGB(255, 255, 0)
+                Title.Text = '📋 복사됨: "' .. word .. '"'
+                
+                resetThread = task.delay(1.2, function()
+                    Title.TextColor3 = Color3.fromRGB(0, 255, 120)
+                    Title.Text = "🔍 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+                end)
+            end
         end)
     end
+    ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, count * 35)
+    isUpdating = false
 end
 
-SearchInput:GetPropertyChangedSignal("Text"):Connect(searchAndFilter)
-MinLenInput:GetPropertyChangedSignal("Text"):Connect(searchAndFilter)
-
-task.spawn(function()
-    if initializeDumpDictionary() then
-        TitleText.Text = "끄투 2만 단어 로드 완료!"
-    else
-        TitleText.Text = "사전 데이터 소스 로드 실패."
-    end
+SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
+    updateList(SearchInput.Text)
 end)
+
+updateList(SearchInput.Text)
+
