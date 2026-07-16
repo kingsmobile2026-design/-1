@@ -1,34 +1,194 @@
 local HttpService = game:GetService("HttpService")
 local CoreGui = game:GetService("CoreGui")
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
 
 if CoreGui:FindFirstChild("WordExploitUI") then
     CoreGui.WordExploitUI:Destroy()
 end
 
-local url = "https://raw.githubusercontent.com/kingsmobile2026-design/-10/main/%EB%81%84%EC%BD%94_%EB%8B%A8%EC%96%B4%EB%AA%A9%EB%A1%9D.txt"
+local urlEo = "https://raw.githubusercontent.com/kingsmobile2026-design/-10/main/%EB%81%84%EC%BD%94_%EB%8B%A8%EC%96%B4%EB%AA%A9%EB%A1%9D.txt"
+local urlNo = "https://raw.githubusercontent.com/kingsmobile2026-design/-10/main/%EB%81%84%EC%BD%94_%EB%8B%A8%EC%96%B4%EB%AA%A9%EB%A1%9D.txt"
 
 local wordIndex = {} 
 local totalWordCount = 0
 
-local success, result = pcall(function()
-    return game:HttpGet(url)
-end)
+local currentTypeSession = 0 
+local antiCheatActive = true
+local typingSpeed = 400
 
-if success then
-    for word in string.gmatch(result, "[^\r\n]+") do
-        word = word:gsub("%s+", "")
-        if #word > 0 then
-            totalWordCount = totalWordCount + 1
-            local firstChar = string.sub(word, 1, 3) 
-            if not wordIndex[firstChar] then
-                wordIndex[firstChar] = {}
+local SBASE, VCOUNT, TCOUNT = 0xAC00, 21, 28
+local NCOUNT, SCOUNT = VCOUNT * TCOUNT, 19 * VCOUNT * TCOUNT
+local CHO = {0x3131,0x3132,0x3134,0x3137,0x3138,0x3139,0x3141,0x3142,0x3143,0x3145,0x3146,0x3147,0x3148,0x3149,0x314A,0x314B,0x314C,0x314D,0x314E}
+local JUNG = {0x314F,0x3150,0x3151,0x3152,0x3153,0x3154,0x3155,0x3156,0x3157,0x3158,0x3159,0x315A,0x315B,0x315C,0x315D,0x315E,0x315F,0x3160,0x3161,0x3162,0x3163}
+local JONG = {[0]=0,0x3131,0x3132,0x3133,0x3134,0x3135,0x3136,0x3137,0x3139,0x313A,0x313B,0x313C,0x313D,0x313E,0x313F,0x3140,0x3141,0x3142,0x3144,0x3145,0x3146,0x3147,0x3148,0x314A,0x314B,0x314C,0x314D,0x314E}
+
+local JUNG_KEYS = {}
+for i = 0, 20 do JUNG_KEYS[i] = {JUNG[i+1]} end
+JUNG_KEYS[9]={0x3157,0x314F}; JUNG_KEYS[10]={0x3157,0x3150}; JUNG_KEYS[11]={0x3157,0x3163}
+JUNG_KEYS[14]={0x315C,0x3153}; JUNG_KEYS[15]={0x315C,0x3154}; JUNG_KEYS[16]={0x315C,0x3163}
+JUNG_KEYS[19]={0x3161,0x3163}
+
+local JONG_KEYS = {}
+for i = 1, 27 do JONG_KEYS[i] = {JONG[i]} end
+JONG_KEYS[3]={0x3131,0x3145}; JONG_KEYS[5]={0x3134,0x3148}; JONG_KEYS[6]={0x3134,0x314E}
+JONG_KEYS[9]={0x3139,0x3131}; JONG_KEYS[10]={0x3139,0x3141}; JONG_KEYS[11]={0x3139,0x3142}
+JONG_KEYS[12]={0x3139,0x3145}; JONG_KEYS[13]={0x3139,0x314C}; JONG_KEYS[14]={0x3139,0x314D}
+JONG_KEYS[15]={0x3139,0x314E}; JONG_KEYS[18]={0x3142,0x3145}
+
+local CHO_OF, JUNG_OF, JONG_OF = {}, {}, {}
+for i, c in ipairs(CHO) do CHO_OF[c] = i - 1 end
+for i, c in ipairs(JUNG) do JUNG_OF[c] = i - 1 end
+for i = 1, 27 do if #JONG_KEYS[i] == 1 then JONG_OF[JONG_KEYS[i][1]] = i end end
+
+local JONG_COMBINE, JUNG_COMBINE = {}, {}
+for i = 1, 27 do local k = JONG_KEYS[i]; if #k == 2 then JONG_COMBINE[JONG_OF[k[1]]*100 + k[2]] = i end end
+for i = 0, 20 do local k = JUNG_KEYS[i]; if #k == 2 then JUNG_COMBINE[JUNG_OF[k[1]]*1000 + k[2]] = i end end
+
+local function wordToKeys(word)
+    local keys = {}
+    for _, cp in utf8.codes(word) do
+        if cp >= SBASE and cp < SBASE + SCOUNT then
+            local s = cp - SBASE
+            keys[#keys+1] = CHO[math.floor(s / NCOUNT) + 1]
+            for _, k in ipairs(JUNG_KEYS[math.floor((s % NCOUNT) / TCOUNT)]) do keys[#keys+1] = k end
+            local t = s % TCOUNT
+            if t > 0 then for _, k in ipairs(JONG_KEYS[t]) do keys[#keys+1] = k end end
+        else keys[#keys+1] = cp end
+    end
+    return keys
+end
+
+local function render(committed, cho, jung, jong)
+    if cho and jung then return committed .. utf8.char(SBASE + (cho*VCOUNT + jung)*TCOUNT + jong)
+    elseif cho then return committed .. utf8.char(CHO[cho+1])
+    elseif jung then return committed .. utf8.char(JUNG[jung+1]) end
+    return committed
+end
+
+local function buildTypeStates(word)
+    local keys = wordToKeys(word)
+    local states, committed = {}, ""
+    local cho, jung, jong = nil, nil, 0
+    local function commit() committed = render(committed, cho, jung, jong); cho, jung, jong = nil, nil, 0 end
+    for _, cp in ipairs(keys) do
+        if CHO_OF[cp] then
+            if cho and jung then
+                if jong == 0 and JONG_OF[cp] then jong = JONG_OF[cp]
+                elseif jong > 0 and JONG_COMBINE[jong*100 + cp] then jong = JONG_COMBINE[jong*100 + cp]
+                else commit(); cho = CHO_OF[cp] end
+            elseif cho then commit(); cho = CHO_OF[cp]
+            else cho = CHO_OF[cp] end
+        elseif JUNG_OF[cp] then
+            if jong > 0 then
+                local kt = JONG_KEYS[jong]
+                if #kt == 2 then jong = JONG_OF[kt[1]]; commit(); cho = CHO_OF[kt[2]]; jung = JUNG_OF[cp]
+                else jong = 0; commit(); cho = CHO_OF[kt[1]]; jung = JUNG_OF[cp] end
+            elseif cho and jung then
+                local comb = JUNG_COMBINE[jung*1000 + cp]
+                if comb then jung = comb else commit(); jung = JUNG_OF[cp] end
+            elseif jung then
+                local comb = JUNG_COMBINE[jung*1000 + cp]
+                if comb then jung = comb else commit(); jung = JUNG_OF[cp] end
+            else jung = JUNG_OF[cp] end
+        else commit(); committed = committed .. utf8.char(cp) end
+        states[#states+1] = render(committed, cho, jung, jong)
+    end
+    local out = {}
+    for _, s in ipairs(states) do if out[#out] ~= s then out[#out+1] = s end end
+    if #out == 0 or out[#out] ~= word then out[#out+1] = word end
+    return out
+end
+
+local function findSpecificTextBox()
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return nil end
+
+    local kkutuInput = playerGui:FindFirstChild("KkutuInput")
+    local bottomDock = kkutuInput and kkutuInput:FindFirstChild("BottomDock")
+    local inputPill = bottomDock and bottomDock:FindFirstChild("InputPill")
+    local content = inputPill and inputPill:FindFirstChild("Content")
+    local targetBox = content and content:FindFirstChild("Box")
+
+    if targetBox and targetBox:IsA("TextBox") then
+        pcall(function()
+            targetBox.Visible = true
+            targetBox.Active = true
+            targetBox.Selectable = true
+            targetBox.Interactable = true
+            content.Visible = true
+        end)
+        return targetBox
+    end
+    return nil
+end
+
+local function sendWordToGame(word)
+    if word == "" then return end
+    
+    local targetBox = findSpecificTextBox()
+    if not targetBox then 
+        warn("[Warning] 지정된 경로의 TextBox를 찾을 수 없습니다.")
+        return 
+    end
+    
+    currentTypeSession = currentTypeSession + 1
+    local mySession = currentTypeSession
+    
+    pcall(function()
+        targetBox.Text = ""
+        targetBox:CaptureFocus()
+        
+        if typingSpeed <= 0 then
+            if mySession ~= currentTypeSession then return end
+            targetBox.Text = word
+        else
+            local totalStates = buildTypeStates(word)
+            local delayTime = 60 / (typingSpeed * 2.5) 
+            for _, partialText in ipairs(totalStates) do
+                if mySession ~= currentTypeSession then return end 
+                targetBox.Text = partialText
+                task.wait(delayTime)
             end
-            table.insert(wordIndex[firstChar], word)
+        end
+        
+        if mySession ~= currentTypeSession then return end
+        task.wait(0.01)
+        
+        targetBox:ReleaseFocus(true) 
+        
+        if antiCheatActive then
+            task.wait(0.08)
+            if mySession == currentTypeSession then
+                targetBox.Text = ""
+                collectgarbage("collect") 
+            end
+        end
+    end)
+end
+
+local function loadSource(url, sourceTag)
+    local success, result = pcall(function()
+        return game:HttpGet(url)
+    end)
+    if success then
+        for word in string.gmatch(result, "[^\r\n]+") do
+            word = word:gsub("%s+", "")
+            if #word > 0 then
+                totalWordCount = totalWordCount + 1
+                local firstChar = string.sub(word, 1, 3) 
+                if not wordIndex[firstChar] then
+                    wordIndex[firstChar] = {}
+                end
+                table.insert(wordIndex[firstChar], {Text = word, Tag = sourceTag})
+            end
         end
     end
-else
-    warn("단어 목록 로드 실패")
 end
+
+loadSource(urlEo, "어인정(안되는단어있음)")
+loadSource(urlNo, "노인정(안되는단어있음)")
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "WordExploitUI"
@@ -37,7 +197,7 @@ ScreenGui.ResetOnSpawn = false
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 300, 0, 400)
+MainFrame.Size = UDim2.new(0, 300, 0, 480)
 MainFrame.Position = UDim2.new(0.1, 0, 0.2, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
 MainFrame.BorderSizePixel = 0
@@ -52,7 +212,7 @@ UICorner.Parent = MainFrame
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 40)
 Title.BackgroundTransparency = 1
-Title.Text = "💥 EXPLOIT LOADED: " .. totalWordCount
+Title.Text = "EXPLOIT LOADED: " .. totalWordCount
 Title.TextColor3 = Color3.fromRGB(0, 255, 120)
 Title.Font = Enum.Font.Code
 Title.TextSize = 13
@@ -60,7 +220,7 @@ Title.Parent = MainFrame
 
 local SearchInput = Instance.new("TextBox")
 SearchInput.Size = UDim2.new(0, 260, 0, 35)
-SearchInput.Position = UDim2.new(0, 20, 0, 50)
+SearchInput.Position = UDim2.new(0, 20, 0, 45)
 SearchInput.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
 SearchInput.TextColor3 = Color3.fromRGB(255, 255, 255)
 SearchInput.PlaceholderText = "검색할 첫 글자 입력..."
@@ -69,15 +229,70 @@ SearchInput.TextSize = 16
 SearchInput.BorderSizePixel = 0
 SearchInput.Parent = MainFrame
 
-SearchInput.Text = "곯"
+SearchInput.Text = "돓"
 
 local UICorner2 = Instance.new("UICorner")
 UICorner2.CornerRadius = UDim.new(0, 5)
 UICorner2.Parent = SearchInput
 
+local SpeedFrame = Instance.new("Frame")
+SpeedFrame.Size = UDim2.new(0, 260, 0, 50)
+SpeedFrame.Position = UDim2.new(0, 20, 0, 90)
+SpeedFrame.BackgroundTransparency = 1
+SpeedFrame.Parent = MainFrame
+
+local SpeedLabel = Instance.new("TextLabel")
+SpeedLabel.Size = UDim2.new(0.6, 0, 0.5, 0)
+SpeedLabel.BackgroundTransparency = 1
+SpeedLabel.Text = "타자 속도 (0 ~ 2000):"
+SpeedLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+SpeedLabel.TextXAlignment = Enum.TextXAlignment.Left
+SpeedLabel.Font = Enum.Font.SourceSans
+SpeedLabel.TextSize = 14
+SpeedLabel.Parent = SpeedFrame
+
+local SpeedDesc = Instance.new("TextLabel")
+SpeedDesc.Size = UDim2.new(1, 0, 0.5, 0)
+SpeedDesc.Position = UDim2.new(0, 0, 0.5, 0)
+SpeedDesc.BackgroundTransparency = 1
+SpeedDesc.Text = " 0 입력 시 즉시 입력(복붙 형식)"
+SpeedDesc.TextColor3 = Color3.fromRGB(255, 200, 0)
+SpeedDesc.TextXAlignment = Enum.TextXAlignment.Left
+SpeedDesc.Font = Enum.Font.SourceSansItalic
+SpeedDesc.TextSize = 12
+SpeedDesc.Parent = SpeedFrame
+
+local SpeedInput = Instance.new("TextBox")
+SpeedInput.Size = UDim2.new(0.35, 0, 0.6, 0)
+SpeedInput.Position = UDim2.new(0.65, 0, 0, 0)
+SpeedInput.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+SpeedInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+SpeedInput.Text = tostring(typingSpeed)
+SpeedInput.Font = Enum.Font.Code
+SpeedInput.TextSize = 14
+SpeedInput.BorderSizePixel = 0
+SpeedInput.Parent = SpeedFrame
+
+local UICornerSpeed = Instance.new("UICorner")
+UICornerSpeed.CornerRadius = UDim.new(0, 4)
+UICornerSpeed.Parent = SpeedInput
+
+SpeedInput:GetPropertyChangedSignal("Text"):Connect(function()
+    local cleanNum = SpeedInput.Text:gsub("%D", "")
+    if SpeedInput.Text ~= cleanNum then
+        SpeedInput.Text = cleanNum
+    end
+    local num = tonumber(cleanNum) or 0
+    if num > 2000 then
+        num = 2000
+        SpeedInput.Text = "2000"
+    end
+    typingSpeed = num
+end)
+
 local ScrollingFrame = Instance.new("ScrollingFrame")
-ScrollingFrame.Size = UDim2.new(0, 260, 0, 280)
-ScrollingFrame.Position = UDim2.new(0, 20, 0, 100)
+ScrollingFrame.Size = UDim2.new(0, 260, 0, 310)
+ScrollingFrame.Position = UDim2.new(0, 20, 0, 150)
 ScrollingFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
 ScrollingFrame.BorderSizePixel = 0
 ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
@@ -104,7 +319,7 @@ local function updateList(filterText)
 
     if filterText == "" then
         isUpdating = false
-        Title.Text = "💡 첫 글자를 입력하세요."
+        Title.Text = "첫 글자를 입력하세요."
         return
     end
 
@@ -114,9 +329,9 @@ local function updateList(filterText)
     local basicFiltered = {}
     local filterLen = string.len(filterText)
 
-    for _, word in pairs(targetPool) do
-        if string.sub(word, 1, filterLen) == filterText then
-            table.insert(basicFiltered, word)
+    for _, item in pairs(targetPool) do
+        if string.sub(item.Text, 1, filterLen) == filterText then
+            table.insert(basicFiltered, item)
         end
     end
 
@@ -126,9 +341,9 @@ local function updateList(filterText)
 
     for _, targetLength in ipairs(lengthConditions) do
         local tempFrame = {}
-        for _, word in pairs(basicFiltered) do
-            if utf8.len(word) >= targetLength then
-                table.insert(tempFrame, word)
+        for _, item in pairs(basicFiltered) do
+            if utf8.len(item.Text) >= targetLength then
+                table.insert(tempFrame, item)
             end
         end
         if #tempFrame > 0 then
@@ -144,23 +359,40 @@ local function updateList(filterText)
     end
 
     table.sort(finalDisplayList, function(a, b)
-        return utf8.len(a) > utf8.len(b)
+        return utf8.len(a.Text) > utf8.len(b.Text)
     end)
 
-    Title.Text = "🔍 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+    Title.Text = " 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
 
     local count = 0
-    for _, word in pairs(finalDisplayList) do
+    for _, item in pairs(finalDisplayList) do
         count = count + 1
         if count > 100 then break end
+
+        local word = item.Text
+        local tag = item.Tag
+        local wordLen = utf8.len(word)
+        local displayGridText = word
+
+        if wordLen >= 20 then
+            local charTable = {}
+            for _, c in utf8.codes(word) do
+                table.insert(charTable, utf8.char(c))
+            end
+            local sliced = {}
+            for i = 1, 20 do
+                table.insert(sliced, charTable[i])
+            end
+            displayGridText = table.concat(sliced) .. "..." .. tag
+        end
 
         local WordButton = Instance.new("TextButton")
         WordButton.Size = UDim2.new(1, -10, 0, 30)
         WordButton.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
         WordButton.TextColor3 = Color3.fromRGB(0, 255, 255)
         WordButton.Font = Enum.Font.SourceSans
-        WordButton.TextSize = 16
-        WordButton.Text = word .. " [" .. utf8.len(word) .. "]" 
+        WordButton.TextSize = 15
+        WordButton.Text = displayGridText .. " [" .. wordLen .. "]" 
         WordButton.BorderSizePixel = 0
         WordButton.Parent = ScrollingFrame
         
@@ -169,17 +401,18 @@ local function updateList(filterText)
         UICornerBtn.Parent = WordButton
 
         WordButton.MouseButton1Click:Connect(function()
-            if setclipboard then
-                setclipboard(word)
-                if resetThread then task.cancel(resetThread) end
-                Title.TextColor3 = Color3.fromRGB(255, 255, 0)
-                Title.Text = '📋 복사됨: "' .. word .. '"'
-                
-                resetThread = task.delay(1.2, function()
-                    Title.TextColor3 = Color3.fromRGB(0, 255, 120)
-                    Title.Text = "🔍 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
-                end)
-            end
+            task.spawn(function()
+                sendWordToGame(word)
+            end)
+            
+            if resetThread then task.cancel(resetThread) end
+            Title.TextColor3 = Color3.fromRGB(255, 255, 0)
+            Title.Text = ' 전송중: "' .. (wordLen >= 15 and string.sub(word, 1, 9) .. "..." or word) .. '"'
+            
+            resetThread = task.delay(1.2, function()
+                Title.TextColor3 = Color3.fromRGB(0, 255, 120)
+                Title.Text = " 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+            end)
         end)
     end
     ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, count * 35)
@@ -191,4 +424,3 @@ SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
 end)
 
 updateList(SearchInput.Text)
-
