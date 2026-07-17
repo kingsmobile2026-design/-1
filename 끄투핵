@@ -124,6 +124,21 @@ local function findSpecificTextBox()
     return nil
 end
 
+local function isInjeongChipActive()
+    local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    if not playerGui then return false end
+
+    local kkutuHUD = playerGui:FindFirstChild("KkutuHUD")
+    local matchInfo = kkutuHUD and kkutuHUD:FindFirstChild("MatchInfo")
+    local ruleChips = matchInfo and matchInfo:FindFirstChild("RuleChips")
+    local injeongChip = ruleChips and ruleChips:FindFirstChild("InjeongChip")
+
+    if injeongChip and injeongChip.Visible then
+        return true
+    end
+    return false
+end
+
 local function sendWordToGame(word)
     if word == "" then return end
     
@@ -187,8 +202,8 @@ local function loadSource(url, sourceTag)
     end
 end
 
-loadSource(urlEo, "어인정(안되는단어있음)")
-loadSource(urlNo, "노인정(안되는단어있음)")
+loadSource(urlEo, "어인정")
+loadSource(urlNo, "노인정")
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "WordExploitUI"
@@ -212,7 +227,7 @@ UICorner.Parent = MainFrame
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, 0, 0, 40)
 Title.BackgroundTransparency = 1
-Title.Text = "EXPLOIT LOADED: " .. totalWordCount
+Title.Text = "💥 EXPLOIT LOADED: " .. totalWordCount
 Title.TextColor3 = Color3.fromRGB(0, 255, 120)
 Title.Font = Enum.Font.Code
 Title.TextSize = 13
@@ -229,7 +244,7 @@ SearchInput.TextSize = 16
 SearchInput.BorderSizePixel = 0
 SearchInput.Parent = MainFrame
 
-SearchInput.Text = "돓"
+SearchInput.Text = "곯"
 
 local UICorner2 = Instance.new("UICorner")
 UICorner2.CornerRadius = UDim.new(0, 5)
@@ -244,7 +259,7 @@ SpeedFrame.Parent = MainFrame
 local SpeedLabel = Instance.new("TextLabel")
 SpeedLabel.Size = UDim2.new(0.6, 0, 0.5, 0)
 SpeedLabel.BackgroundTransparency = 1
-SpeedLabel.Text = "타자 속도 (0 ~ 2000):"
+SpeedLabel.Text = "⌨️ 타자 속도 (0 ~ 2000):"
 SpeedLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
 SpeedLabel.TextXAlignment = Enum.TextXAlignment.Left
 SpeedLabel.Font = Enum.Font.SourceSans
@@ -255,7 +270,7 @@ local SpeedDesc = Instance.new("TextLabel")
 SpeedDesc.Size = UDim2.new(1, 0, 0.5, 0)
 SpeedDesc.Position = UDim2.new(0, 0, 0.5, 0)
 SpeedDesc.BackgroundTransparency = 1
-SpeedDesc.Text = " 0 입력 시 즉시 입력(복붙 형식)"
+SpeedDesc.Text = "⚡ 0 입력 시 즉시 입력(복붙 형식)"
 SpeedDesc.TextColor3 = Color3.fromRGB(255, 200, 0)
 SpeedDesc.TextXAlignment = Enum.TextXAlignment.Left
 SpeedDesc.Font = Enum.Font.SourceSansItalic
@@ -319,19 +334,35 @@ local function updateList(filterText)
 
     if filterText == "" then
         isUpdating = false
-        Title.Text = "첫 글자를 입력하세요."
+        Title.Text = "💡 첫 글자를 입력하세요."
         return
     end
 
-    local firstChar = string.sub(filterText, 1, 3)
-    local targetPool = wordIndex[firstChar] or {}
+    local queries = {}
+    local rawText = filterText:gsub("%s+", "")
+    
+    local mainChar, subChar = string.match(rawText, "^([^%(]+)%(([^%)]+)%)")
+    if mainChar and subChar then
+        table.insert(queries, mainChar)
+        table.insert(queries, subChar)
+    else
+        table.insert(queries, rawText)
+    end
 
     local basicFiltered = {}
-    local filterLen = string.len(filterText)
+    local injeongActive = isInjeongChipActive()
 
-    for _, item in pairs(targetPool) do
-        if string.sub(item.Text, 1, filterLen) == filterText then
-            table.insert(basicFiltered, item)
+    for _, query in ipairs(queries) do
+        local firstChar = string.sub(query, 1, 3)
+        local targetPool = wordIndex[firstChar] or {}
+        local filterLen = string.len(query)
+        for _, item in pairs(targetPool) do
+            if string.sub(item.Text, 1, filterLen) == query then
+                -- InjeongChip이 꺼져 있다면 10글자 이하의 단어만 허용
+                if injeongActive or (utf8.len(item.Text) <= 10) then
+                    table.insert(basicFiltered, item)
+                end
+            end
         end
     end
 
@@ -362,7 +393,8 @@ local function updateList(filterText)
         return utf8.len(a.Text) > utf8.len(b.Text)
     end)
 
-    Title.Text = " 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+    local ruleStatusText = injeongActive and " [어인정]" or " [일반: 10자 제한]"
+    Title.Text = "🔍 결과: " .. #finalDisplayList .. "개" .. ruleStatusText
 
     local count = 0
     for _, item in pairs(finalDisplayList) do
@@ -407,11 +439,12 @@ local function updateList(filterText)
             
             if resetThread then task.cancel(resetThread) end
             Title.TextColor3 = Color3.fromRGB(255, 255, 0)
-            Title.Text = ' 전송중: "' .. (wordLen >= 15 and string.sub(word, 1, 9) .. "..." or word) .. '"'
+            Title.Text = '🚀 전송중: "' .. (wordLen >= 15 and string.sub(word, 1, 9) .. "..." or word) .. '"'
             
             resetThread = task.delay(1.2, function()
                 Title.TextColor3 = Color3.fromRGB(0, 255, 120)
-                Title.Text = " 결과: " .. #finalDisplayList .. "개 (" .. currentFilterMode .. ")"
+                local currentInjeong = isInjeongChipActive() and " [어인정]" or " [일반: 10자 제한]"
+                Title.Text = "🔍 결과: " .. #finalDisplayList .. "개" .. currentInjeong
             end)
         end)
     end
@@ -423,4 +456,57 @@ SearchInput:GetPropertyChangedSignal("Text"):Connect(function()
     updateList(SearchInput.Text)
 end)
 
+local function startTurnLetterWatcher()
+    task.spawn(function()
+        while true do
+            local playerGui = LocalPlayer:FindFirstChildOfClass("PlayerGui")
+            if playerGui then
+                local kkutuHUD = playerGui:FindFirstChild("KkutuHUD")
+                local turnLetter = kkutuHUD and kkutuHUD:FindFirstChild("TurnLetter")
+                if turnLetter and turnLetter:IsA("TextLabel") then
+                    local connection
+                    connection = turnLetter:GetPropertyChangedSignal("Text"):Connect(function()
+                        if not turnLetter.Parent or not turnLetter.Parent.Parent then
+                            connection:Disconnect()
+                            return
+                        end
+                        local letter = turnLetter.Text:gsub("%s+", "")
+                        if #letter > 0 then
+                            local targetBox = findSpecificTextBox()
+                            if targetBox and targetBox:IsFocused() then
+                                targetBox:ReleaseFocus(false)
+                            end
+                            SearchInput.Text = letter
+                        end
+                    end)
+                    
+                    local initialLetter = turnLetter.Text:gsub("%s+", "")
+                    if #initialLetter > 0 then
+                        SearchInput.Text = initialLetter
+                    end
+                    break
+                end
+            end
+            task.wait(1)
+        end
+    end)
+end
+
+-- InjeongChip 활성화 여부 실시간 체크 후 리스트 자동 갱신 루프
+local function startInjeongChipWatcher()
+    task.spawn(function()
+        local lastState = nil
+        while true do
+            local currentState = isInjeongChipActive()
+            if lastState ~= currentState then
+                lastState = currentState
+                updateList(SearchInput.Text)
+            end
+            task.wait(1)
+        end
+    end)
+end
+
+startTurnLetterWatcher()
+startInjeongChipWatcher()
 updateList(SearchInput.Text)
